@@ -1,0 +1,51 @@
+# Cloud Run Job Monitor Configuration
+# Define which GCP projects and jobs to monitor.
+# Use "*" to monitor all jobs for a given environment.
+
+prod_projects:
+  - id: "braze-3f553fdf"
+    region: "europe-west1"
+    jobs:
+      - "*"  # Monitor all prod jobs in this project
+  - id: "ces---data-pipelines-ffeaa78d"
+    region: "europe-west1"
+    jobs:
+      - "*"
+  - id: "datasn-rm-live"
+    region: "europe-west1"
+    jobs:
+      - "*"
+  - id: "mpc-data-live-628749c5"
+    region: "europe-west4"
+    jobs:
+      - "*"
+  - id: "cdp-data-55497fbb"
+    region: "europe-west1"
+    jobs:
+      - "braze-currents-dbt"
+      - "observability-dbt"
+      - "segment-cdp-profile-sync-prod"
+      - "segment-prod"
+      - "segment-weekly-prod"
+
+dev_projects:
+  - id: "braze-dev-d2c4e157"
+    region: "europe-west1"
+    jobs:
+      - "*"
+  - id: "cdp-data-dev-ccc2e9e1"
+    region: "europe-west1"
+    jobs:
+      - "*"
+  - id: "datasn-rm-dev"
+    region: "europe-west1"
+    jobs:
+      - "*"
+  - id: "mpc-data-dev-51e329e9"
+    region: "europe-west4"
+    jobs:
+      - "*"
+  - id: "ces---test-pipelines-f15d3ea5"
+    region: "europe-west1"
+    jobs:
+      - "*"

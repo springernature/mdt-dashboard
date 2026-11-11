@@ -1,0 +1,331 @@
+# Generated using halfpipe cli version 3.242.0 from file utils/dbt_monitoring/.halfpipe.io.yml for team marketing-data-tech
+jobs:
+- build_log_retention:
+    minimum_succeeded_builds: 1
+  name: update
+  plan:
+  - attempts: 2
+    get: git
+    timeout: 2h
+    trigger: true
+  - attempts: 2
+    config:
+      image_resource:
+        name: ""
+        source:
+          password: ((gcp:platform-gar/token.token))
+          registry_mirror:
+            host: eu-mirror.gcr.io
+          repository: eu.gcr.io/halfpipe-io/halfpipe-auto-update
+          tag: latest
+          username: oauth2accesstoken
+        type: registry-image
+      inputs:
+      - name: git
+      params:
+        CONCOURSE_PASSWORD: ((platform/concourse.password))
+        CONCOURSE_TEAM: ((platform/concourse.team))
+        CONCOURSE_URL: ((platform/concourse.url))
+        CONCOURSE_USERNAME: ((platform/concourse.username))
+        HALFPIPE_DOMAIN: halfpipe.io
+        HALFPIPE_FILE_PATH: .halfpipe.io.yml
+        HALFPIPE_PROJECT: halfpipe-io
+        PIPELINE_NAME: dbt-monitor-app
+      platform: linux
+      run:
+        dir: git/utils/dbt_monitoring
+        path: update-pipeline
+    task: update
+    timeout: 2h
+  - attempts: 2
+    no_get: true
+    params:
+      bump: minor
+    put: version
+    timeout: 2h
+  serial: true
+- build_log_retention:
+    minimum_succeeded_builds: 1
+  name: Build Docker image with gitref tag
+  plan:
+  - attempts: 2
+    in_parallel:
+      fail_fast: true
+      steps:
+      - get: git
+        passed:
+        - update
+      - get: version
+        passed:
+        - update
+        trigger: true
+    timeout: 2h
+  - config:
+      image_resource:
+        name: ""
+        source:
+          repository: alpine
+        type: docker-image
+        version:
+          digest: sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
+      inputs:
+      - name: git
+      - name: version
+      outputs:
+      - name: tagList
+      platform: linux
+      run:
+        args:
+        - -c
+        - |-
+          GIT_REF=`[ -f git/.git/ref ] && cat git/.git/ref || true`
+          VERSION=`[ -f version/version ] && cat version/version || true`
+          printf "%s %s latest" "$GIT_REF" "$VERSION" > tagList/tagList
+          printf "Image will be tagged with: %s\n" $(cat tagList/tagList)
+        path: /bin/sh
+    task: create-tag-list
+    timeout: 1h
+  - config:
+      image_resource:
+        name: ""
+        source:
+          password: ((gcp:platform-gar/token.token))
+          registry_mirror:
+            host: eu-mirror.gcr.io
+          repository: eu.gcr.io/halfpipe-io/engineering-enablement/halfpipe-docker
+          tag: latest
+          username: oauth2accesstoken
+        type: registry-image
+      inputs:
+      - name: git
+      - name: tagList
+      params:
+        ARTIFACTORY_PASSWORD: ((artifactory.password))
+        ARTIFACTORY_URL: ((artifactory.url))
+        ARTIFACTORY_USERNAME: ((artifactory.username))
+        CI: "true"
+        EAID: APPL-575
+        EE_PLATFORM_TEAM: marketing-data-tech
+        GAR_TOKEN: ((gcp:platform-gar/token.token))
+        RUNNING_IN_CI: "true"
+      platform: linux
+      run:
+        args:
+        - -c
+        - |-
+          echo $ docker buildx build \
+            -f git/utils/dbt_monitoring/Dockerfile \
+            --push \
+            --provenance false \
+            --platform linux/amd64 \
+            --tag eu.gcr.io/halfpipe-io/cache/marketing-data-tech/dbt_monitor:$(cat git/.git/ref) \
+            --build-arg ARTIFACTORY_PASSWORD \
+            --build-arg ARTIFACTORY_URL \
+            --build-arg ARTIFACTORY_USERNAME \
+            --build-arg CI \
+            --build-arg EAID \
+            --build-arg EE_PLATFORM_TEAM \
+            --build-arg RUNNING_IN_CI \
+            --secret id=ARTIFACTORY_PASSWORD \
+            --secret id=ARTIFACTORY_URL \
+            --secret id=ARTIFACTORY_USERNAME \
+            git/utils/dbt_monitoring
+          docker buildx build \
+            -f git/utils/dbt_monitoring/Dockerfile \
+            --push \
+            --provenance false \
+            --platform linux/amd64 \
+            --tag eu.gcr.io/halfpipe-io/cache/marketing-data-tech/dbt_monitor:$(cat git/.git/ref) \
+            --build-arg ARTIFACTORY_PASSWORD \
+            --build-arg ARTIFACTORY_URL \
+            --build-arg ARTIFACTORY_USERNAME \
+            --build-arg CI \
+            --build-arg EAID \
+            --build-arg EE_PLATFORM_TEAM \
+            --build-arg RUNNING_IN_CI \
+            --secret id=ARTIFACTORY_PASSWORD \
+            --secret id=ARTIFACTORY_URL \
+            --secret id=ARTIFACTORY_USERNAME \
+            git/utils/dbt_monitoring
+        path: docker.sh
+    privileged: true
+    task: build
+    timeout: 1h
+  - config:
+      image_resource:
+        name: ""
+        source:
+          repository: aquasec/trivy
+        type: docker-image
+        version:
+          digest: sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
+      inputs:
+      - name: git
+      params:
+        GITHUB_APP_ID: ((halfpipe-bot.app_id))
+        GITHUB_INSTALLATION_ID: ((halfpipe-bot.installation_id))
+        GITHUB_PRIVATE_KEY: ((halfpipe-bot.private_key))
+        TRIVY_PASSWORD: ((gcp:platform-gar/token.token))
+        TRIVY_USERNAME: oauth2accesstoken
+      platform: linux
+      run:
+        args:
+        - -c
+        - |-
+          [ -f .trivyignore ] && echo "Ignoring the following CVE's due to .trivyignore" || true
+          [ -f .trivyignore ] && cat .trivyignore; echo || true
+          apk add curl openssl
+          trivy image \
+            --timeout 15m \
+            --ignore-unfixed \
+            --severity CRITICAL \
+            --format sarif \
+            --output /tmp/trivy.sarif \
+            --exit-code 0 \
+            eu.gcr.io/halfpipe-io/cache/marketing-data-tech/dbt_monitor:$(cat ../../.git/ref) || true
+          header_base64=$(echo -n '{"alg":"RS256","typ":"JWT"}' | openssl base64 -e | tr -d '\n=' | tr '/+' '_-')
+          iat=$(date +%s)
+          exp=$((iat + 600))
+          payload_base64=$(echo -n "{\"iat\":$iat,\"exp\":$exp,\"iss\":$GITHUB_APP_ID}" | openssl base64 -e | tr -d '\n=' | tr '/+' '_-')
+          unsigned_token="$header_base64.$payload_base64"
+          echo "$GITHUB_PRIVATE_KEY" > /tmp/key
+          signature=$(echo -n "$unsigned_token" | openssl dgst -sha256 -sign /tmp/key | openssl base64 -e | tr -d '\n=' | tr '/+' '_-')
+          jwt="$unsigned_token.$signature"
+
+          export GHAS_TOKEN=$(curl -s -X POST \
+            -H "Authorization: Bearer $jwt" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/app/installations/$GITHUB_INSTALLATION_ID/access_tokens" | grep '"token":' | sed -E 's/.*"token": ?"([^"]+)".*/\1/')
+          curl -L \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GHAS_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/springernature/mdt/code-scanning/sarifs \
+            -d '{"commit_sha":"'$(cat ../../.git/ref)'","ref":"refs/heads/main","sarif":"'$(gzip -c /tmp/trivy.sarif | base64 -w0)'"}'
+        dir: git/utils/dbt_monitoring
+        path: /bin/sh
+    task: trivy
+    timeout: 1h
+  - config:
+      image_resource:
+        name: ""
+        source:
+          password: ((gcp:platform-gar/token.token))
+          registry_mirror:
+            host: eu-mirror.gcr.io
+          repository: eu.gcr.io/halfpipe-io/engineering-enablement/halfpipe-docker
+          tag: latest
+          username: oauth2accesstoken
+        type: registry-image
+      inputs:
+      - name: git
+      - name: tagList
+      params:
+        GAR_TOKEN: ((gcp:platform-gar/token.token))
+      platform: linux
+      run:
+        args:
+        - -c
+        - |-
+          echo updating tags..
+          for tag in $(cat tagList/tagList) ; do docker buildx imagetools create eu.gcr.io/halfpipe-io/cache/marketing-data-tech/dbt_monitor:$(cat git/.git/ref) --tag eu.gcr.io/halfpipe-io/marketing-data-tech/dbt_monitor:$tag; done
+        path: docker.sh
+    privileged: true
+    task: publish-final-image
+    timeout: 1h
+  serial: true
+- build_log_retention:
+    minimum_succeeded_builds: 1
+  name: Pushing image from gitref
+  plan:
+  - attempts: 2
+    in_parallel:
+      fail_fast: true
+      steps:
+      - get: git
+        passed:
+        - Build Docker image with gitref tag
+      - get: version
+        passed:
+        - Build Docker image with gitref tag
+        trigger: true
+    timeout: 2h
+  - attempts: 2
+    no_get: true
+    on_failure:
+      no_get: true
+      params:
+        cliVersion: cf7
+        command: halfpipe-logs
+        manifestPath: git/utils/dbt_monitoring/manifest.yml
+      put: cf-logs
+      resource: cf-snpaas-dev
+    params:
+      buildVersionPath: version/version
+      cliVersion: cf7
+      command: halfpipe-all
+      dockerPassword: ((halfpipe-gcr.private_key))
+      dockerTag: git/.git/ref
+      dockerUsername: _json_key
+      eaid: APPL-575
+      gitRefPath: git/.git/ref
+      gitUri: git@github.com:springernature/mdt
+      manifestPath: git/utils/dbt_monitoring/manifest.yml
+      team: marketing-data-tech
+      testDomain: springernature.app
+      timeout: 1h
+      vars:
+        GCP_SERVICE_ACCOUNT_KEY: ((ces-data-live.dbt-monitor-sa))
+    put: halfpipe-all
+    resource: cf-snpaas-dev
+    timeout: 1h
+  serial: true
+resource_types:
+- check_every: 24h0m0s
+  name: cf-resource
+  source:
+    password: ((gcp:platform-gar/token.token))
+    repository: eu.gcr.io/halfpipe-io/cf-resource-v2
+    username: oauth2accesstoken
+  type: registry-image
+resources:
+- check_every: 10m0s
+  name: git
+  source:
+    branch: main
+    paths:
+    - utils/dbt_monitoring
+    private_key: ((halfpipe-github.private_key))
+    uri: git@github.com:springernature/mdt
+  type: git
+- check_every: 24h0m0s
+  name: version
+  source:
+    bucket: ((halfpipe-semver.bucket))
+    driver: gcs
+    json_key: ((halfpipe-semver.private_key))
+    key: marketing-data-tech-dbt-monitor-app
+  type: semver
+- check_every: 24h0m0s
+  name: cf-snpaas-dev
+  source:
+    api: ((platform/cloudfoundry.api-snpaas))
+    org: ((platform/cloudfoundry.org-snpaas))
+    password: ((platform/cloudfoundry.password-snpaas))
+    space: dev
+    username: ((platform/cloudfoundry.username-snpaas))
+  type: cf-resource
+var_sources:
+- config:
+    auth_backend: approle
+    auth_params:
+      role_id: ((platform/team-ro-app-role.vault_approle_id))
+      secret_id: ((platform/team-ro-app-role.vault_approle_secret_id))
+    lookup_templates:
+    - '{{.Secret}}'
+    path_prefix: gcp/impersonated-account/
+    url: ((platform/team-ro-app-role.vault_addr))
+  name: gcp
+  type: vault
+

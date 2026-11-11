@@ -1,0 +1,17 @@
+services:
+  monitor:
+    build: .
+    ports:
+      - "8080:8000"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - type: bind
+        source: ${CLOUDSDK_CONFIG:-${HOME}/.config/gcloud}/application_default_credentials.json
+        target: /app/gcp-adc.json
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      - GCP_SERVICE_ACCOUNT_KEY=${GCP_SERVICE_ACCOUNT_KEY}
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/gcp-adc.json
+      - CONFIG_PATH=/app/config.yaml
