@@ -1,14 +1,20 @@
 # see https://confluence-export.apps.private.k8s.springernature.io/Engineering/SN%20Technology%20-%20Engineering/Playbook/Tooling/Developer%20Portal
+# Placeholders (replace before use):
+#   your-component-name    -> OpsLevel component name for this app (e.g. <team>-cloud-run-monitor)
+#   your-team              -> owning team's OpsLevel team alias
+#   APPL-000               -> your application's Ardoq EAID
+#   your-gcp-project-id-*  -> GCP project IDs this app monitors (mirror config.yaml)
 version: 1
 component:
-  name: mdt-dbt-monitor
-  owner: marketing-data-tech
-  description: Monitoring Tool for dbt jobs - internal only
+  name: your-component-name
+  owner: your-team
+  description: Monitoring dashboard for Cloud Run jobs - internal only
   type: application_module
   lifecycle: core  # See Lifecycle Values section - confirm with your team
   tier: Internal-Only      # See Tier Values section
   language: python
-  system: APPL-575  # e.g. APPL-132 — use the Ardoq EAID, NOT the OpsLevel System name
+  system: APPL-000  # e.g. APPL-132 — use the Ardoq EAID, NOT the OpsLevel System name
   properties:
     gcp_projects:
-      - braze-3f553fdf
+      - your-gcp-project-id-1
+      - your-gcp-project-id-2

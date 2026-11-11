@@ -1,0 +1,31 @@
+# Halfpipe manifest: defines the build-and-deploy pipeline for this app.
+# Placeholders (replace before use; keep values consistent with manifest.yml):
+#   your-team          -> your Halfpipe/Concourse team name
+#   your-pipeline-name -> name for this pipeline (e.g. cloud-run-monitor)
+#   your-app-dir       -> path of this app relative to the Git repo root; remove the
+#                         `watched_paths` entry if the app lives at the repo root
+#   your-image-name    -> Docker image name; must match the image in manifest.yml
+#   ((your-secret-map.your-gcp-sa-key))
+#                      -> Vault secret holding the GCP service-account key JSON for the
+#                         backend (needs Cloud Run read access in every project in config.yaml)
+team: your-team
+pipeline: your-pipeline-name
+
+triggers:
+  - type: git
+    watched_paths:
+      - your-app-dir
+
+tasks:
+- type: docker-push
+  name: Build Docker image with gitref tag
+  image: eu.gcr.io/halfpipe-io/your-team/your-image-name
+
+- type: deploy-cf
+  name: Pushing image from gitref
+  api: ((cloudfoundry.api-snpaas))
+  # Cloud Foundry space to deploy into (e.g. dev, live)
+  space: dev
+  docker_tag: gitref
+  vars:
+    GCP_SERVICE_ACCOUNT_KEY: ((your-secret-map.your-gcp-sa-key))

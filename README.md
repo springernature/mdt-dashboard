@@ -14,10 +14,9 @@ The dashboard shows the latest execution, not execution history. Jobs without ex
 
 ## Local Setup
 
-Requirements: Docker Desktop, Docker Compose, and the Google Cloud CLI. From the repository root:
+Requirements: Docker Desktop, Docker Compose, and the Google Cloud CLI. From the directory containing this README:
 
 ```bash
-cd utils/dbt_monitoring
 gcloud auth application-default login
 docker compose up --build -d
 ```
@@ -33,14 +32,14 @@ The backend selects credentials in this order:
 
 Local Compose mounts `${CLOUDSDK_CONFIG:-${HOME}/.config/gcloud}/application_default_credentials.json` read-only at `/app/gcp-adc.json` and sets `GOOGLE_APPLICATION_CREDENTIALS` to that container path. The host file must exist before starting Compose, even when using the key environment variable. A `gcloud auth login` alone does not configure ADC.
 
-User ADC normally authenticates as your Google account. To use the shared monitor service account locally without a key, configure impersonated ADC instead:
+User ADC normally authenticates as your Google account. To use your team's monitor service account locally without a key, configure impersonated ADC instead (replace the placeholder with the email of the service account the deployed app uses):
 
 ```bash
 gcloud auth application-default login \
-  --impersonate-service-account=mdt-dbt-monitor@ces---data-pipelines-ffeaa78d.iam.gserviceaccount.com
+  --impersonate-service-account=your-sa-name@your-gcp-project-id.iam.gserviceaccount.com
 ```
 
-Your account needs permission to impersonate that service account, typically `roles/iam.serviceAccountTokenCreator` on it. The effective identity also needs permission to list Cloud Run jobs and executions in every monitored project. `roles/run.viewer` is normally sufficient for these read operations; the repository's monitor grants currently use the broader `roles/run.admin`.
+Your account needs permission to impersonate that service account, typically `roles/iam.serviceAccountTokenCreator` on it. The effective identity also needs permission to list Cloud Run jobs and executions in every monitored project. `roles/run.viewer` is sufficient for these read operations.
 
 Never commit credential files or key JSON. Changing host ADC does not configure credentials for the deployed app.
 
@@ -101,21 +100,25 @@ Locally, Compose bind-mounts the configuration at `/app/config.yaml`. The backen
 
 Halfpipe is the recommended deployment path to SNPaaS and supports zero-downtime deployments. This repository defines a Docker build followed by a Cloud Foundry deployment. It is separate from local Compose: deployed credentials come from the pipeline secret, not your device's ADC mount.
 
-### Checked-In Deployment Settings
+### Deployment Settings
 
-| Setting | Configuration |
-| --- | --- |
-| Halfpipe team / pipeline | `marketing-data-tech` / `dbt-monitor-app` |
-| Watched path | `utils/dbt_monitoring` |
-| Build image | `eu.gcr.io/halfpipe-io/marketing-data-tech/dbt_monitor` |
-| Deployment target | Cloud Foundry API from `((cloudfoundry.api-snpaas))`, space `dev` |
-| Image tag | Git ref from the pipeline build |
-| App name | `mdt_dbt_monitor` |
-| Configured route | `mdt_dbt_monitor.springernature.app` |
-| Instances / memory | `1` / `256M` |
-| GCP secret | `((ces-data-live.dbt-monitor-sa))`, injected as `GCP_SERVICE_ACCOUNT_KEY` |
+The checked-in deployment files contain `your-*` placeholders. Replace them with your team's values before deploying. Each file's header comment lists the placeholders it uses.
 
-The source is [.halfpipe.io.yml](.halfpipe.io.yml), with application settings in [manifest.yml](manifest.yml) and the generated Concourse definition in [pipeline.yml](pipeline.yml).
+| Setting | Placeholder | Where |
+| --- | --- | --- |
+| Halfpipe team | `your-team` | [.halfpipe.io.yml](.halfpipe.io.yml), [manifest.yml](manifest.yml), [opslevel.yml](opslevel.yml) |
+| Pipeline name | `your-pipeline-name` | [.halfpipe.io.yml](.halfpipe.io.yml) |
+| App path in the Git repo (watched path) | `your-app-dir` | [.halfpipe.io.yml](.halfpipe.io.yml) |
+| Build image | `eu.gcr.io/halfpipe-io/your-team/your-image-name` | [.halfpipe.io.yml](.halfpipe.io.yml), [manifest.yml](manifest.yml) |
+| CF app name / route | `your-app-name` / `your-app-name.springernature.app` | [manifest.yml](manifest.yml) |
+| Ardoq EAID | `APPL-000` | [manifest.yml](manifest.yml), [opslevel.yml](opslevel.yml) |
+| GCP secret (service-account key JSON, injected as `GCP_SERVICE_ACCOUNT_KEY`) | `((your-secret-map.your-gcp-sa-key))` | [.halfpipe.io.yml](.halfpipe.io.yml) |
+| OpsLevel component name | `your-component-name` | [opslevel.yml](opslevel.yml) |
+| Monitored GCP projects and jobs | `your-*-gcp-project-id`, `your-job-name-*` | [config.yaml](config.yaml), [opslevel.yml](opslevel.yml) |
+
+Other settings: deployment to the Cloud Foundry API from `((cloudfoundry.api-snpaas))` in space `dev`, image tagged with the Git ref, `1` instance with `256M` memory.
+
+The pipeline is defined in [.halfpipe.io.yml](.halfpipe.io.yml); Halfpipe generates the Concourse pipeline from it. Application settings live in [manifest.yml](manifest.yml).
 
 ## API and Refresh Behavior
 

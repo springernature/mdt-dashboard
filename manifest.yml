@@ -1,14 +1,22 @@
 ---
+# Cloud Foundry (SNPaaS) application manifest.
+# Placeholders (replace before deploying):
+#   your-app-name   -> CF app name, unique within the CF space (letters, digits, '-' or '_')
+#   your-team       -> Halfpipe team name (must match `team` in .halfpipe.io.yml)
+#   your-image-name -> Docker image name pushed by the pipeline (must match `image` in .halfpipe.io.yml)
+#   APPL-000        -> your application's Ardoq EAID (e.g. APPL-123)
 applications:
-- name: mdt_dbt_monitor
+- name: your-app-name
   instances: 1
   memory: 256M
   routes:
-  - route: mdt_dbt_monitor.springernature.app
+  # Public route for the dashboard; usually <app-name>.springernature.app
+  - route: your-app-name.springernature.app
   docker:
-    image: eu.gcr.io/halfpipe-io/marketing-data-tech/dbt_monitor
+    image: eu.gcr.io/halfpipe-io/your-team/your-image-name
   metadata:
     labels:
-      eaid: APPL-575
+      eaid: APPL-000
+      # Environment label for this deployment (e.g. dev, live)
       environment: dev
       telemetry.springernature.com/o11y-access-logs: true
